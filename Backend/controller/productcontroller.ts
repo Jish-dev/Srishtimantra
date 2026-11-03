@@ -4,6 +4,10 @@ import mongoose from "mongoose";
 import Product from "../models/product.js";
 import cloudinary from "../config/cloudinary.js";
 
+// ========================================
+// SLUG HELPERS
+// ========================================
+
 function slugify(value: string): string {
   return value
     .normalize("NFKD")
@@ -13,6 +17,50 @@ function slugify(value: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 }
+
+async function createUniqueSlug(
+  name: string,
+  excludeId?: mongoose.Types.ObjectId
+): Promise<string> {
+  const baseSlug = slugify(name) || "product";
+
+  let slug = baseSlug;
+  let count = 1;
+
+  while (
+    await Product.exists({
+      slug,
+      ...(excludeId ? { _id: { $ne: excludeId } } : {}),
+    })
+  ) {
+    slug = `${baseSlug}-${count}`;
+    count++;
+  }
+
+  return slug;
+}
+
+// ========================================
+// DUPLICATE ERROR HANDLER
+// ========================================
+
+function isDuplicateKeyError(
+  error: unknown
+): error is {
+  code: number;
+  keyPattern?: Record<string, unknown>;
+} {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: number }).code === 11000
+  );
+}
+
+// ========================================
+// PRODUCT VALIDATION
+// ========================================
 
 function validateProduct(body: unknown): string | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -67,12 +115,17 @@ function validateProduct(body: unknown): string | null {
   return null;
 }
 
+// ========================================
+// PRODUCT DATA
+// ========================================
+
 function productData(body: Record<string, unknown>) {
   const data: Record<string, unknown> = {
     name: String(body.name).trim(),
-    slug: slugify(String(body.name)),
     description:
-      typeof body.description === "string" ? body.description : "",
+      typeof body.description === "string"
+        ? body.description
+        : "",
     price: Number(body.price),
     category:
       typeof body.category === "string" && body.category.trim()
@@ -103,7 +156,6 @@ function productData(body: Record<string, unknown>) {
     data.compareAtPrice = Number(body.compareAtPrice);
   }
 
-  // Optional product code / SKU support
   if (typeof body.productCode === "string") {
     data.productCode = body.productCode.trim();
   }
@@ -115,8 +167,11 @@ function productData(body: Record<string, unknown>) {
   return data;
 }
 
+// ========================================
+// CLOUDINARY UPLOAD SIGNATURE
 // POST /api/products/upload-signature
-// Generates a signature for direct, authenticated Cloudinary uploads.
+// ========================================
+
 export async function getUploadSignature(
   _req: Request,
   res: Response,
@@ -129,6 +184,7 @@ export async function getUploadSignature(
 
     if (!cloudName || !apiKey || !apiSecret) {
       res.status(500).json({
+        success: false,
         message: "Cloudinary environment variables are not configured",
       });
       return;
@@ -142,7 +198,8 @@ export async function getUploadSignature(
       apiSecret
     );
 
-    res.json({
+    res.status(200).json({
+      success: true,
       timestamp,
       signature,
       folder,
@@ -150,11 +207,16 @@ export async function getUploadSignature(
       apiKey,
     });
   } catch (error) {
+    console.error("Cloudinary signature error:", error);
     next(error);
   }
 }
 
+// ========================================
+// GET ALL PRODUCTS
 // GET /api/products
+// ========================================
+
 export async function getProducts(
   req: Request,
   res: Response,
@@ -162,12 +224,15 @@ export async function getProducts(
 ): Promise<void> {
   try {
     const page = Math.max(1, Number(req.query.page) || 1);
+
     const limit = Math.min(
       100,
       Math.max(1, Number(req.query.limit) || 20)
     );
 
-    const filter: Record<string, unknown> = { active: true };
+    const filter: Record<string, unknown> = {
+      active: true,
+    };
 
     if (typeof req.query.category === "string") {
       filter.category = req.query.category;
@@ -181,8 +246,13 @@ export async function getProducts(
       filter.featured = true;
     }
 
-    if (typeof req.query.search === "string" && req.query.search.trim()) {
-      filter.$text = { $search: req.query.search.trim() };
+    if (
+      typeof req.query.search === "string" &&
+      req.query.search.trim()
+    ) {
+      filter.$text = {
+        $search: req.query.search.trim(),
+      };
     }
 
     const [products, total] = await Promise.all([
@@ -191,10 +261,12 @@ export async function getProducts(
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),
+
       Product.countDocuments(filter),
     ]);
 
-    res.json({
+    res.status(200).json({
+      success: true,
       products,
       pagination: {
         page,
@@ -208,7 +280,11 @@ export async function getProducts(
   }
 }
 
+// ========================================
+// GET PRODUCT BY ID OR SLUG
 // GET /api/products/:id
+// ========================================
+
 export async function getProductById(
   req: Request,
   res: Response,
@@ -218,21 +294,37 @@ export async function getProductById(
     const { id } = req.params;
 
     const product = mongoose.isValidObjectId(id)
-      ? await Product.findOne({ _id: id, active: true }).lean()
-      : await Product.findOne({ slug: id, active: true }).lean();
+      ? await Product.findOne({
+          _id: id,
+          active: true,
+        }).lean()
+      : await Product.findOne({
+          slug: id,
+          active: true,
+        }).lean();
 
     if (!product) {
-      res.status(404).json({ message: "Product not found" });
+      res.status(404).json({
+        success: false,
+        message: "Product not found",
+      });
       return;
     }
 
-    res.json({ product });
+    res.status(200).json({
+      success: true,
+      product,
+    });
   } catch (error) {
     next(error);
   }
 }
 
+// ========================================
+// CREATE PRODUCT
 // POST /api/products
+// ========================================
+
 export async function createProduct(
   req: Request,
   res: Response,
@@ -242,24 +334,49 @@ export async function createProduct(
     const errorMessage = validateProduct(req.body);
 
     if (errorMessage) {
-      res.status(400).json({ message: errorMessage });
+      res.status(400).json({
+        success: false,
+        message: errorMessage,
+      });
       return;
     }
 
-    const product = await Product.create(
-      productData(req.body as Record<string, unknown>)
+    const data = productData(
+      req.body as Record<string, unknown>
     );
 
+    // Generate a unique slug.
+    data.slug = await createUniqueSlug(
+      String(req.body.name)
+    );
+
+    const product = await Product.create(data);
+
     res.status(201).json({
+      success: true,
       message: "Product created successfully",
       product,
     });
   } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      res.status(409).json({
+        success: false,
+        message: "A product with this slug already exists. Please try again.",
+        field: Object.keys(error.keyPattern || {})[0] || "slug",
+      });
+      return;
+    }
+
+    console.error("Create product error:", error);
     next(error);
   }
 }
 
+// ========================================
+// UPDATE PRODUCT
 // PUT /api/products/:id
+// ========================================
+
 export async function updateProduct(
   req: Request,
   res: Response,
@@ -267,21 +384,32 @@ export async function updateProduct(
 ): Promise<void> {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
-      res.status(400).json({ message: "Invalid product ID" });
+      res.status(400).json({
+        success: false,
+        message: "Invalid product ID",
+      });
       return;
     }
 
     const errorMessage = validateProduct(req.body);
 
     if (errorMessage) {
-      res.status(400).json({ message: errorMessage });
+      res.status(400).json({
+        success: false,
+        message: errorMessage,
+      });
       return;
     }
 
-    const existingProduct = await Product.findById(req.params.id);
+    const existingProduct = await Product.findById(
+      req.params.id
+    );
 
     if (!existingProduct) {
-      res.status(404).json({ message: "Product not found" });
+      res.status(404).json({
+        success: false,
+        message: "Product not found",
+      });
       return;
     }
 
@@ -289,29 +417,62 @@ export async function updateProduct(
       req.body as Record<string, unknown>
     );
 
-    // Preserve existing images when images are omitted.
+    // Generate a new slug only if the name changes.
+    const newName = String(req.body.name).trim();
+
+    if (newName === existingProduct.name) {
+      updates.slug = existingProduct.slug;
+    } else {
+      updates.slug = await createUniqueSlug(
+        newName,
+        existingProduct._id
+      );
+    }
+
+    // Preserve existing images if images are omitted.
     if (!Array.isArray(req.body.images)) {
       delete updates.images;
     }
 
-    // Preserve compare-at price when omitted.
-    if (!Object.prototype.hasOwnProperty.call(req.body, "compareAtPrice")) {
+    // Preserve compare-at price if omitted.
+    if (
+      !Object.prototype.hasOwnProperty.call(
+        req.body,
+        "compareAtPrice"
+      )
+    ) {
       delete updates.compareAtPrice;
     }
 
     existingProduct.set(updates);
+
     await existingProduct.save();
 
-    res.json({
+    res.status(200).json({
+      success: true,
       message: "Product updated successfully",
       product: existingProduct,
     });
   } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      res.status(409).json({
+        success: false,
+        message: "Another product already uses this slug.",
+        field: Object.keys(error.keyPattern || {})[0] || "slug",
+      });
+      return;
+    }
+
+    console.error("Update product error:", error);
     next(error);
   }
 }
 
+// ========================================
+// DELETE PRODUCT
 // DELETE /api/products/:id
+// ========================================
+
 export async function deleteProduct(
   req: Request,
   res: Response,
@@ -344,6 +505,7 @@ export async function deleteProduct(
       productId: deletedProduct._id,
     });
   } catch (error) {
+    console.error("Delete product error:", error);
     next(error);
   }
 }
