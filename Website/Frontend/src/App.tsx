@@ -6,6 +6,7 @@ import { myContext } from './context/Mycontext'
 import Products from './components/Products'
 import Detail from './pages/Detail'
 import Buy from './pages/Buy'
+import Login from './pages/Login'
 
 function App() {
   return (
@@ -18,6 +19,7 @@ function App() {
           <Route path='/products' element={<Products />}></Route>
           <Route path="/product/:id" element={<Detail/>} />
           <Route path="/checkout" element={<Buy />} />
+          <Route path="login" element={<Login/>} />
         </Routes>
       </BrowserRouter>
     </myContext.Provider>
