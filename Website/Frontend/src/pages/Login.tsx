@@ -1,40 +1,45 @@
 
 import { useEffect, useRef, useState } from "react";
-import {
-  X,
-  UserRound,
-  ShieldCheck,
-  ArrowLeft,
-  ArrowRight,
-  Headset,
-  Truck,
-} from "lucide-react";
+import type { ClipboardEvent, KeyboardEvent } from "react";
+import { X, ArrowLeft, ArrowRight } from "lucide-react";
+
+// ========================================
+// TYPES
+// ========================================
 
 type LoginProps = {
-  // Optional so <Login /> works without TypeScript prop errors.
-  // Pass these props from your navbar for click-to-open behavior.
   isOpen?: boolean;
   onClose?: () => void;
   onLoginSuccess?: (phone: string) => void;
+  onCreateAccount?: () => void;
 };
 
-type AuthMode = "login" | "register";
 type AuthStep = "phone" | "otp";
+
+const emptyOtp = () => ["", "", "", "", "", ""];
+
+// ========================================
+// LOGIN COMPONENT
+// ========================================
 
 export default function Login({
   isOpen = true,
   onClose = () => {},
   onLoginSuccess,
+  onCreateAccount,
 }: LoginProps) {
-  const [mode, setMode] = useState<AuthMode>("login");
   const [step, setStep] = useState<AuthStep>("phone");
   const [phone, setPhone] = useState("");
-  const [otp, setOtp] = useState(["", "", "", "", "", ""]);
+  const [otp, setOtp] = useState<string[]>(emptyOtp);
   const [error, setError] = useState("");
   const [seconds, setSeconds] = useState(30);
   const [loading, setLoading] = useState(false);
 
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
+
+  // ========================================
+  // OTP COUNTDOWN
+  // ========================================
 
   useEffect(() => {
     if (!isOpen || step !== "otp" || seconds <= 0) return;
@@ -46,45 +51,69 @@ export default function Login({
     return () => window.clearTimeout(timer);
   }, [isOpen, step, seconds]);
 
+  // ========================================
+  // ESCAPE KEY
+  // ========================================
+
   useEffect(() => {
     if (!isOpen) return;
 
-    const handleEscape = (event: KeyboardEvent) => {
+    const handleEscape = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
 
     window.addEventListener("keydown", handleEscape);
-    return () => window.removeEventListener("keydown", handleEscape);
+
+    return () => {
+      window.removeEventListener("keydown", handleEscape);
+    };
   }, [isOpen, onClose]);
+
+  // ========================================
+  // RESET ON CLOSE
+  // ========================================
 
   useEffect(() => {
     if (!isOpen) {
       setStep("phone");
-      setOtp(["", "", "", "", "", ""]);
+      setOtp(emptyOtp());
       setError("");
+      setLoading(false);
     }
   }, [isOpen]);
 
   if (!isOpen) return null;
 
+  // ========================================
+  // SEND OTP
+  // ========================================
+
   const handleSendOtp = async () => {
     setError("");
 
     if (!/^[6-9]\d{9}$/.test(phone)) {
-      setError("Enter a valid 10-digit Indian mobile number.");
+      setError("Enter a valid 10-digit mobile number.");
       return;
     }
 
-    // Demo UI only. Connect your OTP API here.
+    // UI preview only.
+    // Connect the real send-OTP API here.
     setStep("otp");
     setSeconds(30);
-    setOtp(["", "", "", "", "", ""]);
+    setOtp(emptyOtp());
 
-    window.setTimeout(() => otpRefs.current[0]?.focus(), 100);
+    window.setTimeout(() => {
+      otpRefs.current[0]?.focus();
+    }, 100);
   };
+
+  // ========================================
+  // OTP INPUT
+  // ========================================
 
   const handleOtpChange = (index: number, value: string) => {
     const digit = value.replace(/\D/g, "").slice(-1);
+
     const updated = [...otp];
     updated[index] = digit;
 
@@ -98,7 +127,7 @@ export default function Login({
 
   const handleOtpKeyDown = (
     index: number,
-    event: React.KeyboardEvent<HTMLInputElement>
+    event: KeyboardEvent<HTMLInputElement>
   ) => {
     if (event.key === "Backspace" && !otp[index] && index > 0) {
       otpRefs.current[index - 1]?.focus();
@@ -106,7 +135,7 @@ export default function Login({
   };
 
   const handlePasteOtp = (
-    event: React.ClipboardEvent<HTMLInputElement>
+    event: ClipboardEvent<HTMLInputElement>
   ) => {
     event.preventDefault();
 
@@ -117,280 +146,271 @@ export default function Login({
 
     if (!digits) return;
 
-    const updated = [...otp];
+    const updated = emptyOtp();
+
     digits.split("").forEach((digit, index) => {
       updated[index] = digit;
     });
 
     setOtp(updated);
+    setError("");
+
     otpRefs.current[Math.min(digits.length, 5)]?.focus();
   };
+
+  // ========================================
+  // VERIFY OTP
+  // ========================================
 
   const handleVerifyOtp = async () => {
     setError("");
 
     if (otp.join("").length !== 6) {
-      setError("Please enter the complete 6-digit OTP.");
+      setError("Enter the complete 6-digit OTP.");
       return;
     }
 
     setLoading(true);
 
     try {
-      // TODO: Verify OTP using your backend/auth provider.
-      // Do not treat the UI-only OTP as authenticated.
-      setError(
-        "Connect your OTP verification API to complete authentication."
-      );
+      // TODO: Connect real OTP verification API.
+      //
+      // After successful backend authentication,
+      // invoke the callback:
+      //
+      // onLoginSuccess?.(phone);
+      //
+      // Do not call it before verification succeeds.
+
+      setError("OTP verification is not connected yet.");
     } finally {
       setLoading(false);
     }
   };
 
+  // ========================================
+  // RESEND OTP
+  // ========================================
+
   const handleResendOtp = async () => {
-    if (seconds > 0) return;
+    if (seconds > 0 || loading) return;
 
-    setError("");
-    setSeconds(30);
-    setOtp(["", "", "", "", "", ""]);
-
-    // TODO: Call your backend to send a new OTP.
+    // TODO: Connect real resend-OTP API.
+    setError("OTP delivery is not connected yet.");
   };
 
-  const switchMode = (newMode: AuthMode) => {
-    setMode(newMode);
+  // ========================================
+  // GOOGLE LOGIN
+  // ========================================
+
+  const handleGoogleLogin = () => {
+    // TODO: Connect Google Identity Services.
+    // Verify Google's ID token on the backend.
+    setError("Google authentication is not connected yet.");
+  };
+
+  // ========================================
+  // CREATE ACCOUNT
+  // ========================================
+
+  const handleCreateAccount = () => {
+    setError("");
     setStep("phone");
-    setError("");
-    setOtp(["", "", "", "", "", ""]);
+    setOtp(emptyOtp());
+
+    // Navbar will open Register.tsx.
+    onCreateAccount?.();
   };
+
+  // ========================================
+  // JSX
+  // ========================================
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center
-                 overflow-y-auto bg-black/60 p-3 backdrop-blur-[2px]
-                 sm:p-6"
+      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/55 px-4 py-5 backdrop-blur-sm"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
       }}
     >
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="auth-title"
-        className="relative my-auto grid w-full max-w-[850px]
-                   overflow-hidden rounded-2xl bg-[#fffdf9] shadow-2xl
-                   md:min-h-[540px] md:grid-cols-[0.85fr_1.15fr]"
+        className="relative my-auto w-full max-w-[360px] rounded-[20px] border border-[#eee5da] bg-[#fffdf9] shadow-[0_24px_70px_rgba(0,0,0,0.18)]"
       >
+        {/* CLOSE BUTTON */}
         <button
           type="button"
           onClick={onClose}
           aria-label="Close login"
-          className="absolute right-4 top-4 z-20 rounded-full
-                     p-2 text-stone-600 transition hover:bg-stone-100"
+          className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full text-[#8d7b6c] transition hover:bg-[#f4ede5]"
         >
-          <X size={22} />
+          <X size={18} />
         </button>
 
-        {/* Brand panel */}
-        <aside
-          className="relative hidden flex-col items-center justify-center
-                     overflow-hidden bg-[#f1e4d3] px-8 py-12 text-center
-                     md:flex"
-        >
-          <div
-            className="pointer-events-none absolute -left-20 -top-20
-                       h-60 w-60 rounded-full border border-[#c5a37d]/30"
-          />
-          <div
-            className="pointer-events-none absolute -bottom-24 -right-16
-                       h-64 w-64 rounded-full border border-[#c5a37d]/40"
-          />
-
-          <div className="relative z-10">
-            <div
-              className="mx-auto mb-5 flex h-16 w-16 items-center
-                         justify-center rounded-full border border-[#8a5b32]/40
-                         text-3xl text-[#754520]"
-            >
-              ❋
-            </div>
-
-            <p
-              className="font-serif text-2xl tracking-[0.16em]
-                         text-[#59371f]"
-            >
-              SRISHTIMANTRA
-            </p>
-
-            <p
-              className="mt-2 text-[9px] tracking-[0.36em]
-                         text-[#866548]"
-            >
-              HANDMADE WITH A STORY
-            </p>
-
-            <div className="mx-auto my-7 h-px w-16 bg-[#b38b5e]" />
-
-            <h2
-              className="font-serif text-3xl italic leading-snug
-                         text-[#754520]"
-            >
-              More than jewellery,
-              <br />
-              it&apos;s a story.
-            </h2>
-
-            <p className="mx-auto mt-5 max-w-[220px] text-sm leading-6 text-[#80674f]">
-              Discover handcrafted pieces made with love, tradition and meaning.
-            </p>
-
-            <div className="mt-10 flex justify-center gap-5 text-[#754520]">
-              <div className="flex flex-col items-center gap-2">
-                <ShieldCheck size={23} strokeWidth={1.4} />
-                <span className="text-xs">Secure Login</span>
-              </div>
-              <div className="flex flex-col items-center gap-2">
-                <Truck size={23} strokeWidth={1.4} />
-                <span className="text-xs">Easy Ordering</span>
-              </div>
+        <div className="px-7 pb-8 pt-9">
+          {/* BRAND LOGO */}
+          <div className="mb-5 flex justify-center">
+            <div className="flex h-[64px] w-[64px] items-center justify-center overflow-hidden rounded-full bg-[#f7efe6]">
+              <img
+                src="/logo.png"
+                alt="Srishtimantra logo"
+                className="h-full w-full object-contain p-2"
+              />
             </div>
           </div>
-        </aside>
 
-        {/* Authentication panel */}
-        <div className="px-5 pb-7 pt-16 sm:px-10 md:px-9 md:pt-12">
-          <div className="mb-8 grid grid-cols-2 border-b border-stone-200">
-            <button
-              type="button"
-              onClick={() => switchMode("login")}
-              className={`border-b-2 px-3 pb-3 text-sm font-semibold transition ${
-                mode === "login"
-                  ? "border-[#754520] text-[#59371f]"
-                  : "border-transparent text-stone-400 hover:text-stone-700"
-              }`}
-            >
-              LOGIN
-            </button>
-
-            <button
-              type="button"
-              onClick={() => switchMode("register")}
-              className={`border-b-2 px-3 pb-3 text-sm font-semibold transition ${
-                mode === "register"
-                  ? "border-[#754520] text-[#59371f]"
-                  : "border-transparent text-stone-400 hover:text-stone-700"
-              }`}
-            >
-              REGISTER
-            </button>
-          </div>
-
-          <div className="text-center">
-            <div
-              className="mx-auto mb-3 flex h-12 w-12 items-center
-                         justify-center rounded-full bg-[#f4eadf] text-[#754520]"
-            >
-              <UserRound size={23} strokeWidth={1.5} />
-            </div>
-
+          {/* HEADING */}
+          <div className="mb-7 text-center">
             <h1
               id="auth-title"
-              className="font-serif text-3xl text-stone-900"
+              className="font-serif text-[27px] font-medium text-[#3c291c]"
             >
-              {step === "phone"
-                ? mode === "login"
-                  ? "Welcome Back"
-                  : "Create Account"
-                : "Verify OTP"}
+              {step === "phone" ? "Welcome Back" : "Verify OTP"}
             </h1>
 
-            <p className="mt-2 text-sm leading-6 text-stone-500">
+            <p className="mt-2 text-[12px] text-[#9a8777]">
               {step === "phone"
-                ? mode === "login"
-                  ? "Login with OTP to continue"
-                  : "Register with your mobile number"
-                : `Enter the 6-digit OTP sent to +91 ${phone}`}
+                ? "Login with your mobile number"
+                : `Enter the code sent to +91 ${phone}`}
             </p>
           </div>
 
+          {/* PHONE STEP */}
           {step === "phone" ? (
-            <form
-              className="mt-8 space-y-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void handleSendOtp();
-              }}
-            >
-              <label
-                htmlFor="phone"
-                className="block text-sm font-medium text-stone-600"
+            <>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void handleSendOtp();
+                }}
               >
-                Mobile number <span className="text-red-500">*</span>
-              </label>
+                {/* MOBILE INPUT */}
+                <div className="flex h-[49px] overflow-hidden rounded-lg border border-[#e2d7ca] bg-white transition focus-within:border-[#8a6244]">
+                  <div className="flex items-center gap-1.5 border-r border-[#eee5da] bg-[#faf6f1] px-3 text-[12px] font-medium text-[#5c4332]">
+                    <span>🇮🇳</span>
+                    <span>+91</span>
+                  </div>
 
-              <div
-                className="flex h-14 overflow-hidden rounded-lg border
-                           border-stone-300 bg-white transition
-                           focus-within:border-[#8b5b35]
-                           focus-within:ring-2 focus-within:ring-[#8b5b35]/10"
-              >
-                <div
-                  className="flex shrink-0 items-center gap-2 border-r
-                             border-stone-200 px-3 text-sm text-stone-700"
-                >
-                  <span>🇮🇳</span>
-                  <span>+91</span>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel-national"
+                    maxLength={10}
+                    value={phone}
+                    onChange={(event) => {
+                      setPhone(
+                        event.target.value
+                          .replace(/\D/g, "")
+                          .slice(0, 10)
+                      );
+                      setError("");
+                    }}
+                    placeholder="Mobile number"
+                    className="min-w-0 flex-1 bg-transparent px-3 text-[13px] text-[#3c291c] outline-none placeholder:text-[#b6a89c]"
+                    required
+                  />
                 </div>
 
-                <input
-                  id="phone"
-                  type="tel"
-                  inputMode="numeric"
-                  autoComplete="tel-national"
-                  maxLength={10}
-                  value={phone}
-                  onChange={(event) =>
-                    setPhone(event.target.value.replace(/\D/g, "").slice(0, 10))
-                  }
-                  placeholder="Enter mobile number"
-                  className="min-w-0 flex-1 bg-transparent px-3 text-sm
-                             text-stone-800 outline-none placeholder:text-stone-400"
-                  required
-                />
+                {/* ERROR */}
+                {error && (
+                  <p
+                    role="alert"
+                    className="mt-3 text-xs text-red-600"
+                  >
+                    {error}
+                  </p>
+                )}
+
+                {/* CONTINUE */}
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="mt-4 flex h-[49px] w-full items-center justify-center gap-2 rounded-lg bg-[#754520] text-[13px] font-semibold text-white transition hover:bg-[#5b351c] disabled:opacity-60"
+                >
+                  {loading ? "Please wait..." : "Continue"}
+
+                  {!loading && <ArrowRight size={16} />}
+                </button>
+              </form>
+
+              {/* DIVIDER */}
+              <div className="my-6 flex items-center gap-3">
+                <div className="h-px flex-1 bg-[#ece4db]" />
+                <span className="text-[11px] text-[#aa9b8d]">
+                  or
+                </span>
+                <div className="h-px flex-1 bg-[#ece4db]" />
               </div>
 
-              {error && (
-                <p role="alert" className="text-sm text-red-600">
-                  {error}
-                </p>
-              )}
-
+              {/* GOOGLE LOGIN */}
               <button
-                type="submit"
-                className="flex h-14 w-full items-center justify-center
-                           gap-3 rounded-lg bg-[#754520] px-5 font-semibold
-                           text-white transition hover:bg-[#5d351b]
-                           focus:outline-none focus:ring-2
-                           focus:ring-[#754520] focus:ring-offset-2"
+                type="button"
+                onClick={handleGoogleLogin}
+                className="flex h-[49px] w-full items-center justify-center gap-3 rounded-lg border border-[#e3d8ca] bg-white text-[13px] font-medium text-[#4e3a2b] transition hover:bg-[#faf6f1]"
               >
-                Send OTP <ArrowRight size={18} />
+                <svg
+                  width="19"
+                  height="19"
+                  viewBox="0 0 48 48"
+                  aria-hidden="true"
+                >
+                  <path
+                    fill="#EA4335"
+                    d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+                  />
+                  <path
+                    fill="#4285F4"
+                    d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.27 5.48-4.8 7.18l7.73 6C44.38 38.03 46.98 31.88 46.98 24.55z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.2A23.9 23.9 0 0 A0 24c0 3.87.93 7.52 2.56 10.78l7.97-6.19z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.15 1.45-4.92 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.97 6.19C6.51 42.62 14.62 48 24 48z"
+                  />
+                </svg>
+
+                Continue with Google
               </button>
-            </form>
+
+              {/* CREATE ACCOUNT */}
+              <div className="mt-6 text-center">
+                <p className="text-[12px] text-[#948274]">
+                  New here?{" "}
+                  <button
+                    type="button"
+                    onClick={handleCreateAccount}
+                    className="font-semibold text-[#754520] underline underline-offset-4 transition hover:text-[#593318]"
+                  >
+                    Create account
+                  </button>
+                </p>
+              </div>
+            </>
           ) : (
-            <div className="mt-8 space-y-5">
+            /* OTP STEP */
+            <div>
+              {/* BACK */}
               <button
                 type="button"
                 onClick={() => {
                   setStep("phone");
                   setError("");
                 }}
-                className="flex items-center gap-2 text-sm text-stone-500
-                           hover:text-[#754520]"
+                className="mb-5 flex items-center gap-2 text-[12px] text-[#8c7767] hover:text-[#754520]"
               >
-                <ArrowLeft size={16} /> Change mobile number
+                <ArrowLeft size={15} />
+                Change number
               </button>
 
-              <div className="flex justify-between gap-1.5 sm:gap-2">
+              {/* OTP INPUTS */}
+              <div className="flex gap-1.5">
                 {otp.map((digit, index) => (
                   <input
                     key={index}
@@ -399,54 +419,61 @@ export default function Login({
                     }}
                     type="text"
                     inputMode="numeric"
-                    autoComplete={index === 0 ? "one-time-code" : "off"}
+                    autoComplete={
+                      index === 0 ? "one-time-code" : "off"
+                    }
                     aria-label={`OTP digit ${index + 1}`}
                     maxLength={1}
                     value={digit}
                     onChange={(event) =>
                       handleOtpChange(index, event.target.value)
                     }
-                    onKeyDown={(event) => handleOtpKeyDown(index, event)}
+                    onKeyDown={(event) =>
+                      handleOtpKeyDown(index, event)
+                    }
                     onPaste={handlePasteOtp}
-                    className="h-12 w-full min-w-0 rounded-lg border
-                               border-stone-300 bg-white text-center text-lg
-                               font-semibold text-[#754520] outline-none
-                               transition focus:border-[#754520]
-                               focus:ring-2 focus:ring-[#754520]/10"
+                    className="h-[45px] w-full min-w-0 rounded-lg border border-[#e3d8ca] bg-white text-center text-lg font-semibold text-[#754520] outline-none focus:border-[#967150]"
                   />
                 ))}
               </div>
 
+              {/* ERROR */}
               {error && (
-                <p role="alert" className="text-sm text-red-600">
+                <p
+                  role="alert"
+                  className="mt-3 text-xs text-red-600"
+                >
                   {error}
                 </p>
               )}
 
+              {/* VERIFY BUTTON */}
               <button
                 type="button"
                 disabled={loading}
                 onClick={() => void handleVerifyOtp()}
-                className="flex h-14 w-full items-center justify-center
-                           gap-2 rounded-lg bg-[#754520] font-semibold
-                           text-white transition hover:bg-[#5d351b]
-                           disabled:cursor-not-allowed disabled:opacity-60"
+                className="mt-5 flex h-[49px] w-full items-center justify-center gap-2 rounded-lg bg-[#754520] text-[13px] font-semibold text-white transition hover:bg-[#5b351c] disabled:opacity-60"
               >
-                {loading ? "Verifying..." : "Verify OTP"}
-                {!loading && <ArrowRight size={18} />}
+                {loading ? "Verifying..." : "Verify & Continue"}
+
+                {!loading && <ArrowRight size={16} />}
               </button>
 
-              <div className="text-center text-sm text-stone-500">
-                Didn&apos;t receive the OTP?{" "}
+              {/* RESEND OTP */}
+              <div className="mt-5 text-center text-[12px] text-[#938071]">
                 {seconds > 0 ? (
-                  <span className="font-medium text-[#754520]">
-                    Resend in 00:{String(seconds).padStart(2, "0")}
+                  <span>
+                    Resend OTP in{" "}
+                    <strong className="text-[#754520]">
+                      00:{String(seconds).padStart(2, "0")}
+                    </strong>
                   </span>
                 ) : (
                   <button
                     type="button"
                     onClick={() => void handleResendOtp()}
-                    className="font-semibold text-[#754520] underline underline-offset-4"
+                    disabled={loading}
+                    className="font-semibold text-[#754520] underline underline-offset-4 disabled:opacity-50"
                   >
                     Resend OTP
                   </button>
@@ -455,16 +482,10 @@ export default function Login({
             </div>
           )}
 
-          <div className="mt-7 flex items-center gap-3">
-            <div className="h-px flex-1 bg-stone-200" />
-            <span className="text-xs text-stone-400">YOUR SHOPPING, SIMPLIFIED</span>
-            <div className="h-px flex-1 bg-stone-200" />
-          </div>
-
-          <div className="mt-5 flex items-center justify-center gap-2 text-sm text-stone-500">
-            <Headset size={17} className="text-[#754520]" />
-            <span>Need help? We&apos;re here for you.</span>
-          </div>
+          {/* FOOTER */}
+          <p className="mt-7 text-center text-[10px] leading-5 text-[#a99a8d]">
+            By continuing, you agree to our Terms & Privacy Policy.
+          </p>
         </div>
       </section>
     </div>
